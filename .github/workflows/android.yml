@@ -1,0 +1,82 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "mobile/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install SDK components
+        working-directory: .
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "platform-tools" \
+            || sdkmanager --install "platforms;android-36" "platform-tools"
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Sync web assets (docs -> www -> android)
+        run: npm run sync
+
+      - name: Verify assets reach the app
+        run: |
+          test -f www/index.html
+          test -f android/app/src/main/assets/public/index.html
+          test -f android/app/src/main/assets/public/deriv.js
+          ls -la android/app/src/main/assets/public
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Collect APK
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk ../CryptoPulse-debug-${{ github.run_number }}.apk
+          ls -lh ../CryptoPulse-debug-${{ github.run_number }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cryptopulse-apk-${{ github.run_number }}
+          path: CryptoPulse-debug-${{ github.run_number }}.apk
+          if-no-files-found: error
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-v1.0.0-r${{ github.run_number }}
+          name: CryptoPulse APK r${{ github.run_number }}
+          body: |
+            Debug APK dari commit ${{ github.sha }}.
+            Web assets: docs/ (commit terakhir di branch main).
+          files: CryptoPulse-debug-${{ github.run_number }}.apk

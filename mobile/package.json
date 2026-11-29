@@ -1,0 +1,18 @@
+{
+  "name": "cryptopulse-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CryptoPulse Android wrapper (Capacitor)",
+  "scripts": {
+    "sync:web": "node scripts/copy-web.mjs",
+    "sync": "npm run sync:web && npx cap sync android",
+    "build:apk": "npm run sync && cd android && ./gradlew assembleDebug"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.3"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3"
+  }
+}

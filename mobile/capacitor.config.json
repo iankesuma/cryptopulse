@@ -1,0 +1,13 @@
+{
+  "appId": "id.iankesuma.cryptopulse",
+  "appName": "CryptoPulse",
+  "webDir": "www",
+  "backgroundColor": "#081422",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
