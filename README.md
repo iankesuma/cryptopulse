@@ -70,6 +70,12 @@ Catatan kejujuran yang tertulis di UI:
   baru ditampilkan setelah ≥150 event terkumpul. Di bawah itu, tidak ada klaim.
 - Panel kartu **FUNDING & OI** kini diisi funding + OI asli begitu sumbernya hidup; label
   "proxy spot" hanya muncul kalau seluruh sumber derivatif gagal.
+- **Peta likuidasi digambar di bin harga sekarang** (bukan di dasar chart) dan label harga diberi
+  latar supaya tidak menabrak skala sumbu.
+- **ML logit tidak lagi memamerkan AUC dari holdout timpang.** Holdout dibuang `horizon` bar di
+  batas split (purged), dan AUC hanya dilaporkan kalau kedua kelas ≥25 sampel; kalau tidak,
+  panel menulis `AUC n/a (kelas timpang)` + `prob belum terkalibrasi`. Contoh nyata: 4 sampel naik
+  vs 172 turun memberi AUC 0.997 — artefak, bukan edge.
 
 ## Sumber data (semua live)
 
@@ -105,7 +111,7 @@ gold tidak punya order book & volume per-tick, panel **ORDER BOOK IMBALANCE** da
 | 4 | BOLLINGER BANDS | BB 20/2, %B, squeeze | Momentum |
 | 5 | VWAP | VWAP sesi (mulai 00:00 UTC) + deviasi | Order Flow |
 | 6 | CVD / OBV | volume delta taker (2·takerBuy − vol) + slope OBV | Order Flow |
-| 7 | FUNDING & OI | proxy spot: funding estimasi + flow volume | Derivatif |
+| 7 | FUNDING & OI | funding 8 jam + OI 24 jam dari futures asli (perpfinder/swolecharts); proxy spot hanya fallback | Derivatif |
 | 8 | ORDER BOOK IMBALANCE | total bid vs ask dari depth20 realtime | Mikro |
 | 9 | LIGHTGBM MODEL | LightGBM binary classifier: P(harga naik 15 menit) — dilatih ulang tiap 4 menit dari 1000 kline 1m | ML |
 | 10 | SENTIMENT INDEX | Fear & Greed (ekstrem dipakai contrarian) | Alternatif |

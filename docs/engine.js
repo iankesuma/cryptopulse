@@ -242,16 +242,26 @@ export function trainLogit(kl, horizon = 60) {
     let z = b; for (let j = 0; j < d; j++) z += w[j] * row[j];
     return 1 / (1 + Math.exp(-z));
   };
-  // AUC pada 20% terakhir (holdout)
+  /* Holdout: 20% terakhir, tapi `horizon` bar pertama DIBUANG supaya label
+     holdout tidak tumpang-tindih dengan label data latih (purged split).
+     AUC hanya dilaporkan kalau kedua kelas cukup banyak: 4 sampel naik vs 172
+     turun bisa menghasilkan AUC 1.0 yang menyesatkan, bukan edge. */
+  const MIN_CLASS = 25;
   const pos = [], neg = [];
-  for (let i = cut; i < Z.length; i++) (y[i] ? pos : neg).push(proba(Z[i]));
+  let correct = 0, seen = 0;
+  for (let i = cut + horizon; i < Z.length; i++) {
+    const pr = proba(Z[i]);
+    (y[i] ? pos : neg).push(pr);
+    seen++; if ((pr > 0.5) === !!y[i]) correct++;
+  }
   let auc = null;
-  if (pos.length && neg.length) {
+  if (pos.length >= MIN_CLASS && neg.length >= MIN_CLASS) {
     let win = 0;
     for (const p of pos) for (const q of neg) win += p > q ? 1 : p === q ? 0.5 : 0;
     auc = win / (pos.length * neg.length);
   }
-  return { prob: proba(Z[Z.length - 1]), n: cut, auc };
+  return { prob: proba(Z[Z.length - 1]), n: cut, auc,
+           acc: seen ? correct / seen : null, pos: pos.length, neg: neg.length };
 }
 
 /* ---------------- sinyal ---------------- */
@@ -374,8 +384,9 @@ export function buildSignals(kl, depth, sentiment) {
   } else {
     const sc0 = clamp((mlRes.prob - 0.5) * 2.6, -1, 1);
     add("ml", mlRes.prob > 0.56 ? "BULL" : mlRes.prob < 0.44 ? "BEAR" : "NEUTRAL",
-        `P(up) ${(mlRes.prob * 100).toFixed(1)}% · n=${mlRes.n}` + (mlRes.auc != null ? ` · AUC ${mlRes.auc.toFixed(3)}` : ""),
-        sc0, "logit in-browser (info-only)");
+        `P(up) ${(mlRes.prob * 100).toFixed(1)}% · holdout ${mlRes.pos}↑/${mlRes.neg}↓` +
+        (mlRes.auc != null ? ` · AUC ${mlRes.auc.toFixed(3)}` : ` · AUC n/a (kelas timpang)`),
+        sc0, "logit in-browser · info-only, prob belum terkalibrasi");
   }
 
   // 12. Sentiment
@@ -486,7 +497,9 @@ export function buildState({ symbol, label, kl, depth, sentiment, horizon = 60 }
              note: `15m ${trend15 > 0 ? "↑" : "↓"} · 1h ${trend1h > 0 ? "↑" : "↓"} · ATR ${atrPct.toFixed(3)}%` },
     ml: mlRes
       ? { status: "logit", prob: +mlRes.prob.toFixed(4), n: mlRes.n,
-          auc: mlRes.auc != null ? +mlRes.auc.toFixed(4) : null }
+          auc: mlRes.auc != null ? +mlRes.auc.toFixed(4) : null,
+          acc: mlRes.acc != null ? +mlRes.acc.toFixed(3) : null,
+          pos: mlRes.pos, neg: mlRes.neg }
       : { status: "n/a · data kurang", prob: null, n: 0, auc: null },
     instruments: INSTRUMENTS,
     ts: Date.now(),

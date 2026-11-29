@@ -1,6 +1,6 @@
 /* CryptoPulse — versi statis (GitHub Pages). Data langsung dari Binance publik. */
-import { INSTRUMENTS, buildState, priceDecimals } from "./engine.js?v=5";
-import { derivRefresh, derivPollLiq, setDerivContext, drawMap, derivSnapshot } from "./deriv.js?v=6";
+import { INSTRUMENTS, buildState, priceDecimals } from "./engine.js?v=7";
+import { derivRefresh, derivPollLiq, setDerivContext, drawMap, derivSnapshot } from "./deriv.js?v=8";
 
 const REST = "https://data-api.binance.vision";
 const WSBASE = "wss://data-stream.binance.vision/stream?streams=";
@@ -384,7 +384,10 @@ function applyRealDeriv() {
   const fr = f ? f.binance8h : (dv.fundingHist ? dv.fundingHist.cur8h : null);
   const parts = [];
   if (fr != null) parts.push(`fund ${fr >= 0 ? "+" : ""}${fr.toFixed(4)}%/8h`);
-  if (oi) parts.push(`OI $${fmtUsd(oi.usd)}${oi.d24h == null ? "" : ` ${oi.d24h >= 0 ? "+" : ""}${oi.d24h.toFixed(1)}% 24j`}`);
+  if (oi) {
+    const d24 = Number(oi.d24h?.toFixed(1)) || 0;
+    parts.push(`OI $${fmtUsd(oi.usd)}${oi.d24h == null ? "" : ` ${d24 >= 0 ? "+" : ""}${d24.toFixed(1)}% 24j`}`);
+  }
   sig.value = parts.join(" · ");
   sig.note = `futures asli · ${f ? f.venues + " venue" : "agregat"}`;
   if (fr != null) sig.status = fr > 0.01 ? "BEAR" : fr < -0.01 ? "BULL" : "NEUTRAL";

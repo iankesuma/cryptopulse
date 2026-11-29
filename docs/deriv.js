@@ -27,8 +27,11 @@ const usd = (v) => {
   if (a >= 1e3) return (v / 1e3).toFixed(1) + "K";
   return v.toFixed(0);
 };
-const signPct = (v, d = 2) => (v == null || Number.isNaN(v) ? "—"
-  : `${v >= 0 ? "+" : ""}${v.toFixed(d)}%`);
+const signPct = (v, d = 2) => {
+  if (v == null || Number.isNaN(v)) return "—";
+  const x = Number(v.toFixed(d)) || 0;      // hindari "-0.0%"
+  return `${x >= 0 ? "+" : ""}${x.toFixed(d)}%`;
+};
 
 async function jget(url, ms = 9000) {
   const ctl = new AbortController();
@@ -372,9 +375,10 @@ function renderClusters() {
   if (!cl.length) { el.textContent = "—"; return; }
   el.innerHTML = "cluster terdekat (estimasi): " + cl.map((c) => {
     const cls = c.side === "short" ? "green" : "red";
-    const near = Math.abs(c.dist) < 0.4 ? " · <b>di harga</b>" : "";
+    const dist = Number(c.dist.toFixed(1)) || 0;   // hindari "-0.0%"
+    const near = Math.abs(dist) < 0.4 ? " · <b>di harga</b>" : "";
     return `<span class="${cls}">$${Number(c.p).toLocaleString("en-US", { maximumFractionDigits: dec })}` +
-           ` likuidasi ${c.side} ${c.dist >= 0 ? "+" : ""}${c.dist.toFixed(1)}%</span>${near}`;
+           ` likuidasi ${c.side} ${dist >= 0 ? "+" : ""}${dist.toFixed(1)}%</span>${near}`;
   }).join(" &nbsp;·&nbsp; ");
 }
 
@@ -446,14 +450,19 @@ export function drawMap() {
     }
   }
 
-  /* garis harga sekarang */
-  const yc = padT + ch;
+  /* garis harga sekarang — digambar di bin harga, bukan di dasar chart */
+  const iPrice = Math.max(0, Math.min(rows - 1, Math.floor((CUR.price - model.lo) / model.step)));
+  const yc = padT + (rows - 1 - iPrice) * bh + bh / 2;
   ctx.strokeStyle = "rgba(232,238,251,.65)";
   ctx.setLineDash([3, 3]);
   ctx.beginPath(); ctx.moveTo(padL, yc); ctx.lineTo(w - padR, yc); ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle = "#e8eefb"; ctx.textAlign = "right";
-  ctx.fillText(fp(CUR.price), padL - 8, yc);
+  const lbl = fp(CUR.price), lw = ctx.measureText(lbl).width;
+  ctx.fillStyle = "#081422";
+  ctx.fillRect(padL - 8 - lw - 3, yc - 7, lw + 6, 14);
+  ctx.fillStyle = "#e8eefb";
+  ctx.fillText(lbl, padL - 8, yc);
 
   /* keterangan sumbu */
   ctx.font = "9px JetBrains Mono, monospace";
@@ -474,8 +483,8 @@ export function drawMap() {
   ctx.fillText("long", w - padR + 10, padT + ch - 10);
   if (actual.n) {
     ctx.fillStyle = "#5b6982";
-    ctx.fillText("$" + usd(upUsd), w - padR + 10, padT + 22);
-    ctx.fillText("$" + usd(dnUsd), w - padR + 10, padT + ch - 22);
+    ctx.fillText("$" + usd(upUsd), w - padR + 10, Math.max(padT + 10, yc - 12));
+    ctx.fillText("$" + usd(dnUsd), w - padR + 10, Math.min(padT + ch - 10, yc + 12));
   }
 }
 
