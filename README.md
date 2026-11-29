@@ -47,6 +47,30 @@ Tambah/hapus cukup edit `INSTRUMENTS` di `engine.py` (field `source`: `binance` 
 Cek dulu status pair di `https://data-api.binance.vision/api/v3/exchangeInfo` — pair yang
 `status: BREAK` (mis. TONUSDT) akan gagal bootstrap.
 
+## Modul POSISI & LIKUIDASI (baru)
+
+Panel yang memakai data derivatif **asli**, bukan proxy spot:
+
+| panel | isi | sumber |
+|---|---|---|
+| FUNDING 8 JAM | funding Binance + persentil 30 hari + z-score + median lintas venue | perpfinder (13–25 venue) + swolecharts (seri 30d 1h) |
+| OPEN INTEREST | OI USD + Δ1h / 4h / 24h + label long build-up / deleveraging | swolecharts (seri 7d 1h) |
+| LIKUIDASI 24 JAM | total long vs short, bucket 1 jam | swolecharts |
+| PETA LIKUIDASI | histogram harga: estimasi model (batang berongga) vs likuidasi aktual yang tertangkap (batang solid) | model sendiri + feed perpfinder |
+
+Catatan kejujuran yang tertulis di UI:
+
+- Peta likuidasi = **estimasi model** (leverage 10/25/50/100×, mm 0.5%, volume-at-price 10 hari
+  dari kline 15m), **bukan nominal likuidasi exchange** — aturan yang sama dipakai CoinGlass.
+- Batang "aktual" hanya berisi event yang benar-benar tertangkap sejak halaman dibuka
+  (feed perpfinder, disimpan di localStorage). Kosong berarti belum ada yang tertangkap.
+- Feed hanya memakai venue yang ukurannya bisa divalidasi silang (Binance / Bybit / OKX).
+  Gate.io dibuang: satu print dilaporkan $64M saat total likuidasi pasar 24 jam ~$59M.
+- Uji akurasi model (porsi volume aktual yang jatuh di cluster teratas model vs baseline acak)
+  baru ditampilkan setelah ≥150 event terkumpul. Di bawah itu, tidak ada klaim.
+- Panel kartu **FUNDING & OI** kini diisi funding + OI asli begitu sumbernya hidup; label
+  "proxy spot" hanya muncul kalau seluruh sumber derivatif gagal.
+
 ## Sumber data (semua live)
 
 | Data | Sumber |
@@ -56,12 +80,14 @@ Cek dulu status pair di `https://data-api.binance.vision/api/v3/exchangeInfo` �
 | XAU/USD: tick harga tiap 5 detik | `api.gold-api.com/price/XAU` (tanpa API key) |
 | XAU/USD: OHLC 1m (480 bar, refresh 5 menit) | Twelve Data `time_series` (API key di `engine.py`) |
 | Fear & Greed index (global) | `api.alternative.me/fng` |
+| Funding multi-venue, feed likuidasi, IV Deribit | `perpfinder.com/api/data` (keyless, CORS) |
+| Seri OI/funding/likuidasi per koin | `swolecharts.com/api/series` (keyless, CORS) |
 
 `api.binance.com` dan `fapi.binance.com` diblokir dari mesin ini, jadi dipakai
-mirror market-data resmi Binance (`data-*.binance.vision`). Endpoint futures
-(funding rate / open interest asli) tidak tersedia → panel **FUNDING & OI**
-memakai **proxy dari data spot** (rasio taker buy + ekspansi volume) dan diberi
-label "proxy spot" di kartunya.
+mirror market-data resmi Binance (`data-*.binance.vision`). Endpoint futures Binance juga
+tertutup (fapi/Bybit/OKX/Deribit timeout), karena itu data derivatif diambil dari perpfinder +
+swolecharts (keyless, CORS terbuka). Kalau keduanya mati, panel **FUNDING & OI** jatuh kembali
+ke proxy spot dan label "proxy spot" muncul lagi — bukan angka karangan.
 
 XAU/USD tidak ada di Binance spot: harga live dari gold-api.com, candle 1m dari
 Twelve Data (kuota basic 8 req/menit — 800/hari; app pakai ~288/hari). Karena
@@ -138,6 +164,7 @@ cryptopulse/
   static/index.html layout dashboard
   static/style.css  tema gelap navy + neon green
   static/app.js     live update, render kartu, chart candlestick (canvas)
+  docs/deriv.js     modul POSISI & LIKUIDASI (funding/OI/likuidasi + peta model)
   data/cryptopulse.db  riwayat prediksi & hit rate
 ```
 

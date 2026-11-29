@@ -1,5 +1,6 @@
 /* CryptoPulse — versi statis (GitHub Pages). Data langsung dari Binance publik. */
 import { INSTRUMENTS, buildState, priceDecimals } from "./engine.js?v=5";
+import { derivRefresh, derivPollLiq, setDerivContext, drawMap, derivSnapshot } from "./deriv.js?v=6";
 
 const REST = "https://data-api.binance.vision";
 const WSBASE = "wss://data-stream.binance.vision/stream?streams=";
@@ -29,6 +30,10 @@ async function loadKlines(sym, limit = 1000) {
   const raw = await getJSON(`${REST}/api/v3/klines?symbol=${sym}&interval=1m&limit=${limit}`);
   return raw.map((k) => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4],
                            v: +k[5], q: +k[7], tb: +k[9] }));
+}
+async function loadKlines15(sym, limit = 1000) {
+  const raw = await getJSON(`${REST}/api/v3/klines?symbol=${sym}&interval=15m&limit=${limit}`);
+  return raw.map((k) => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5], q: +k[7] }));
 }
 async function loadTicker(sym) {
   const t = await getJSON(`${REST}/api/v3/ticker/24hr?symbol=${sym}`);
@@ -285,6 +290,7 @@ function render() {
 
 function tickPrice(p) {
   if (!S.data || p == null) return;
+  setDerivContext({ base: S.symbol.replace("USDT", ""), price: p });
   const dec = S.data.prediction.decimals;
   const prev = S.lastPrice;
   S.lastPrice = p;
@@ -357,16 +363,54 @@ function drawChart() {
 }
 
 /* ---------------- boot ---------------- */
+const fmtUsd = (v) => {
+  if (v == null || Number.isNaN(v)) return "—";
+  const a = Math.abs(v);
+  if (a >= 1e9) return (v / 1e9).toFixed(2) + "B";
+  if (a >= 1e6) return (v / 1e6).toFixed(1) + "M";
+  if (a >= 1e3) return (v / 1e3).toFixed(0) + "K";
+  return v.toFixed(0);
+};
+
+/* Panel FUNDING & OI: ganti proxy spot dengan data futures asli begitu tersedia. */
+function applyRealDeriv() {
+  if (!S.data) return;
+  const dv = derivSnapshot();
+  if (!dv) return;
+  const sig = S.data.signals.find((s) => s.key === "funding_oi");
+  if (!sig) return;
+  const f = dv.funding, oi = dv.oi;
+  if (!f && !oi) return;
+  const fr = f ? f.binance8h : (dv.fundingHist ? dv.fundingHist.cur8h : null);
+  const parts = [];
+  if (fr != null) parts.push(`fund ${fr >= 0 ? "+" : ""}${fr.toFixed(4)}%/8h`);
+  if (oi) parts.push(`OI $${fmtUsd(oi.usd)}${oi.d24h == null ? "" : ` ${oi.d24h >= 0 ? "+" : ""}${oi.d24h.toFixed(1)}% 24j`}`);
+  sig.value = parts.join(" · ");
+  sig.note = `futures asli · ${f ? f.venues + " venue" : "agregat"}`;
+  if (fr != null) sig.status = fr > 0.01 ? "BEAR" : fr < -0.01 ? "BULL" : "NEUTRAL";
+}
+
 function rebuild() {
   if (!S.kl.length || S.klSymbol !== S.symbol) return;   // cegah render data pair lama
   S.data = buildState({ symbol: S.symbol, label: labelOf(S.symbol), kl: S.kl, depth: S.depth,
                         sentiment: S.sentiment, horizon: S.horizon });
-  if (S.data) { logPrediction(S.data); render(); }
+  if (S.data) { applyRealDeriv(); logPrediction(S.data); render(); }
 }
 
 function labelOf(sym) {
   const it = INSTRUMENTS.find((x) => x.symbol === sym);
   return it ? it.label : sym;
+}
+
+let KL15 = { symbol: null, bars: [] };
+async function refreshDeriv(sym, price) {
+  const base = sym.replace("USDT", "");
+  try {
+    const bars = await loadKlines15(sym);
+    if (sym === S.symbol) KL15 = { symbol: sym, bars };
+  } catch (e) { /* biarkan bars lama; modul akan pakai kl15 kosong */ }
+  await derivRefresh({ base, price: price ?? S.lastPrice, kl15: KL15.symbol === sym ? KL15.bars : [] });
+  if (sym === S.symbol && S.data) { applyRealDeriv(); render(); }
 }
 
 async function boot() {
@@ -380,6 +424,7 @@ async function boot() {
     S.chart = kl.slice(-180).map((k) => [k.t, k.o, k.h, k.l, k.c, k.v]);
     if (!S.sentiment) await loadSentiment();
     rebuild();
+    refreshDeriv(want, tick.last);
     connectWS();
     await resolvePredictions();
   } catch (e) {
@@ -403,6 +448,8 @@ setInterval(async () => {
   try { const t = await loadTicker(want); if (want === S.symbol) S.ticker = t; } catch (e) {}
 }, 60000);
 setInterval(loadSentiment, 600000);
+setInterval(() => { if (S.klSymbol === S.symbol) derivPollLiq(); }, 15000);
+setInterval(() => { if (S.klSymbol === S.symbol) refreshDeriv(S.symbol, S.lastPrice); }, 300000);
 setInterval(() => { resolvePredictions().then(() => rebrandStats()); }, 45000);
 function rebrandStats() { if (S.data) render(); }
 setInterval(() => {
@@ -437,4 +484,4 @@ async function scanAll() {
   window.__scan.done = true;
   return out;
 }
-window.__cp = { S, rebuild, drawChart, boot, preds, scanAll };
+window.__cp = { S, rebuild, drawChart, boot, preds, scanAll, refreshDeriv, derivPollLiq, drawMap, KL15: () => KL15 };

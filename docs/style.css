@@ -158,6 +158,28 @@ body{
 .dirchip.up{background:rgba(44,228,164,.14);border-color:rgba(44,228,164,.5);color:var(--green)}
 .dirchip.down{background:rgba(255,92,122,.14);border-color:rgba(255,92,122,.5);color:var(--red)}
 
+/* ---------------- posisi & likuidasi ---------------- */
+.deriv{background:linear-gradient(180deg,#0b1729,#081422);border:1px solid var(--line);border-radius:14px;
+  padding:11px 14px 10px;display:flex;flex-direction:column;gap:9px}
+.dheadrow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dtitle{font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:#dbe6f7;font-weight:700}
+.dmuted{font-family:var(--mono);font-size:9px;letter-spacing:.06em;color:var(--muted2);font-weight:400;margin-left:8px}
+.dsrc{font-family:var(--mono);font-size:9px;color:var(--muted2);letter-spacing:.04em}
+.drow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.dcard{background:#091527;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:78px}
+.dlab{font-family:var(--mono);font-size:9px;letter-spacing:.18em;color:var(--muted2);text-transform:uppercase}
+.dval{font-family:var(--mono);font-size:20px;font-weight:700;margin-top:6px;letter-spacing:-.01em}
+.dsub{font-family:var(--mono);font-size:9.5px;color:var(--muted);margin-top:5px;line-height:1.45}
+.dbar{height:4px;border-radius:3px;background:#0a1a2c;border:1px solid var(--line2);margin-top:8px;overflow:hidden}
+.dbar div{height:100%;width:0;background:linear-gradient(90deg,#2ce4a4,#7fe9c6);transition:.4s}
+.dbar div.hot{background:linear-gradient(90deg,#ffcf5c,var(--red))}
+.dbar div.cold{background:linear-gradient(90deg,#4a7cc7,#2ce4a4)}
+.dmap{border:1px solid var(--line);border-radius:10px;background:#081320;padding:4px}
+#liqmap{width:100%;display:block}
+.dclusters{font-family:var(--mono);font-size:9.5px;color:var(--muted);letter-spacing:.02em;padding:1px 2px}
+.dclusters b{color:var(--yellow)}
+.dnote{font-family:var(--mono);font-size:9px;color:var(--muted2);line-height:1.5;letter-spacing:.02em}
+
 /* ---------------- bottom ---------------- */
 .bottom{display:grid;grid-template-columns:1.15fr 1fr;gap:12px}
 .statcard{background:linear-gradient(180deg,#0b1729,#081422);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
@@ -193,6 +215,7 @@ body{
   .predict{grid-template-columns:repeat(2,1fr)}
   .herorow{grid-template-columns:1fr}
   .bottom{grid-template-columns:1fr}
+  .drow{grid-template-columns:1fr}
 }
 @media(max-width:760px){
   .signals{grid-template-columns:repeat(2,1fr)}
