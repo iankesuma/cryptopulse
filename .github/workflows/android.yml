@@ -32,14 +32,21 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - uses: android-actions/setup-android@v3
-
-      - name: Install SDK components
+      # Runner GitHub sudah punya Android SDK; action setup-android@v3 gagal karena
+      # memanggil paket 'tools' yang sudah dihapus dari cmdline-tools baru.
+      - name: Android SDK components
         working-directory: .
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "platform-tools" \
-            || sdkmanager --install "platforms;android-36" "platform-tools"
+          echo "sdk: $ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" || true
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          if [ -n "$SDKM" ]; then
+            yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+            "$SDKM" --install "platforms;android-36" "build-tools;36.0.0" "platform-tools" || true
+          fi
+          ls "$ANDROID_HOME/platforms" || true
 
       - name: Install deps
         run: npm ci
