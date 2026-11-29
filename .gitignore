@@ -17,3 +17,7 @@ screenshot-15m.png
 screenshot-xauusd.png
 screenshot-xaut.png
 screenshot-static.png
+
+# keystore signing (JANGAN pernah di-commit)
+keys/
+mobile/release.p12

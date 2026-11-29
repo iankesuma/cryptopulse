@@ -61,29 +61,59 @@ jobs:
           test -f android/app/src/main/assets/public/deriv.js
           ls -la android/app/src/main/assets/public
 
-      - name: Build debug APK
+      - name: Prepare keystore (release)
+        working-directory: .
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::secret KEYSTORE_B64 kosong — build release tidak bisa ditandatangani"
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > mobile/release.p12
+          test -s mobile/release.p12 && echo "keystore ok ($(wc -c < mobile/release.p12) bytes)"
+
+      - name: Build APKs (release + debug)
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/mobile/release.p12
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon assembleRelease assembleDebug
 
-      - name: Collect APK
+      - name: Verify release signature
+        working-directory: .
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk ../CryptoPulse-debug-${{ github.run_number }}.apk
-          ls -lh ../CryptoPulse-debug-${{ github.run_number }}.apk
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+          "$APKSIGNER" verify --print-certs mobile/android/app/build/outputs/apk/release/app-release.apk | tee /tmp/certs.txt
+          grep -q "CN=CryptoPulse" /tmp/certs.txt && echo "signed by CryptoPulse key"
+
+      - name: Collect APKs
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk ../CryptoPulse-1.0.0-r${{ github.run_number }}.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk ../CryptoPulse-debug-r${{ github.run_number }}.apk
+          ls -lh ../CryptoPulse-*.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: cryptopulse-apk-${{ github.run_number }}
-          path: CryptoPulse-debug-${{ github.run_number }}.apk
+          name: cryptopulse-apk-r${{ github.run_number }}
+          path: |
+            CryptoPulse-1.0.0-r${{ github.run_number }}.apk
+            CryptoPulse-debug-r${{ github.run_number }}.apk
           if-no-files-found: error
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-v1.0.0-r${{ github.run_number }}
-          name: CryptoPulse APK r${{ github.run_number }}
+          name: CryptoPulse 1.0.0 (r${{ github.run_number }})
           body: |
-            Debug APK dari commit ${{ github.sha }}.
-            Web assets: docs/ (commit terakhir di branch main).
-          files: CryptoPulse-debug-${{ github.run_number }}.apk
+            APK **release, bertanda tangan** (alias `cryptopulse`, PKCS12) dari commit ${{ github.sha }}.
+            `CryptoPulse-1.0.0-rN.apk` = pasang ini. `CryptoPulse-debug-rN.apk` hanya untuk debugging.
+            Web assets: docs/ di branch main.
+          files: |
+            CryptoPulse-1.0.0-r${{ github.run_number }}.apk
+            CryptoPulse-debug-r${{ github.run_number }}.apk
