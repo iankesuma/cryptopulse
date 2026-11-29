@@ -174,6 +174,23 @@ cryptopulse/
   data/cryptopulse.db  riwayat prediksi & hit rate
 ```
 
+## APK Android
+
+Web app yang sama dibungkus Capacitor (`mobile/`) → APK debug, dibangun di GitHub Actions
+(`.github/workflows/android.yml`) setiap ada perubahan `docs/**` atau `mobile/**`.
+
+- `appId`: `id.iankesuma.cryptopulse` · nama: CryptoPulse · minSdk 24, target 36 · Java 21
+- Web root APK = `docs/` yang disalin ke `mobile/www` lalu ke `android/app/src/main/assets/public`
+  (dokumen riset & `preview.png` sengaja tidak ikut ke dalam APK)
+- Ikon launcher sendiri (5 dpi + adaptif vektor), splash/window background navy — bukan putih
+- Layout HP: `@media(max-width:520px)` + `env(safe-area-inset-*)` untuk edge-to-edge Android 15+,
+  tab 23 pair jadi satu baris yang bisa di-scroll horizontal
+- Ambil APK: tab **Releases** repo (`apk-v1.0.0-rN`), atau artifact `cryptopulse-apk-N`
+- Build lokal (butuh JDK 21 + Android SDK): `cd mobile && npm install && npm run sync && cd android && ./gradlew assembleDebug`
+
+Catatan: APK ini butuh internet (data dari Binance/perpfinder/swolecharts), dan ini build **debug**
+(belum ditandatangani untuk Play Store).
+
 ## Audit
 
 `audit/REPORT.md` — validasi rumus vs pandas, uji look-ahead, backtest 14 hari × 12
