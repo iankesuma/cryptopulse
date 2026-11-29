@@ -185,7 +185,14 @@ Web app yang sama dibungkus Capacitor (`mobile/`) → APK debug, dibangun di Git
 - Ikon launcher sendiri (5 dpi + adaptif vektor), splash/window background navy — bukan putih
 - Layout HP: `@media(max-width:520px)` + `env(safe-area-inset-*)` untuk edge-to-edge Android 15+,
   tab 23 pair jadi satu baris yang bisa di-scroll horizontal
-- Ambil APK: tab **Releases** repo (`apk-v1.0.0-rN`), atau artifact `cryptopulse-apk-N`
+- Ambil APK: tab **Releases** repo (`apk-v1.0.0-rN`). Tiap release berisi dua file:
+  `CryptoPulse-1.0.0-rN.apk` (**release, bertanda tangan** — pasang ini) dan `CryptoPulse-debug-rN.apk`.
+- **Signing**: APK release ditandatangani keystore sendiri (PKCS12, alias `cryptopulse`, cert
+  `CN=CryptoPulse, O=iankesuma`, berlaku 30 tahun). Keystore **tidak** ada di repo — hanya di
+  `keys/` (lokal, gitignored) dan GitHub Secrets `KEYSTORE_B64` / `KEYSTORE_PASSWORD` /
+  `KEY_ALIAS` / `KEY_PASSWORD`. **Backup `keys/` offline**; kalau hilang, aplikasi yang sudah
+  terpasang tidak bisa di-update (harus uninstall → package baru → data hilang).
+- Verifikasi tanda tangan dilakukan CI (`apksigner verify --print-certs`), bukan diasumsikan.
 - Build lokal (butuh JDK 21 + Android SDK): `cd mobile && npm install && npm run sync && cd android && ./gradlew assembleDebug`
 
 Catatan: APK ini butuh internet (data dari Binance/perpfinder/swolecharts), dan ini build **debug**
