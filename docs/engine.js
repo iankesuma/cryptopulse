@@ -47,11 +47,21 @@ export const IC_TABLE = {
 };
 
 export const GATE_THRESHOLD = { 5: 0.25, 15: 0.22, 30: 0.18, 60: 0.12 };
+/* Hit rate = arah benar tanpa biaya. `edge` = edge SETELAH fee 0.10%.
+   CATATAN AUDIT 3 Des 2026 (9 simbol, 125 hari, 15m, out-of-sample 30% akhir):
+   skor S tidak punya IC yang signifikan (pooled IC -0.007, rankIC -0.042, n=31.581;
+   SE 0.0056 → perlu |IC| > 0.0113). Jadi angka di bawah adalah hasil uji in-sample
+   14 hari yang lalu, bukan bukti edge. Jangan dipakai untuk sizing. */
 export const BACKTEST = {
   5: { hit: 46.3, edge: -0.006, n: 46588, mode: "momentum" },
   15: { hit: 51.2, edge: 0.004, n: 15525, mode: "kontrarian" },
   30: { hit: 48.5, edge: 0.028, n: 7768, mode: "momentum" },
   60: { hit: 51.6, edge: 0.109, n: 3837, mode: "macd+atr-momentum" },
+};
+export const OOS_AUDIT = {
+  date: "2026-12-03", symbols: 9, bars: 12000, tf: "15m",
+  ic_pooled: -0.0071, rank_ic: -0.0421, n: 31581, ic_se: 0.0056,
+  hit_dir: 46.6, verdict: "tanpa edge terukur (IC tidak signifikan)",
 };
 export const FEE_PCT = 0.10;
 const MIN_IC = 0.010, IC_SCALE = 12.0;
@@ -265,7 +275,7 @@ export function trainLogit(kl, horizon = 60) {
 }
 
 /* ---------------- sinyal ---------------- */
-export function buildSignals(kl, depth, sentiment) {
+export function buildSignals(kl, depth, sentiment, opts = {}) {
   const o = kl.map((k) => k.o), h = kl.map((k) => k.h), l = kl.map((k) => k.l);
   const c = kl.map((k) => k.c), v = kl.map((k) => k.v), tb = kl.map((k) => k.tb);
   const q = kl.map((k) => (k.q != null ? k.q : k.v * k.c));   // quote volume (USD)`);
@@ -378,8 +388,10 @@ export function buildSignals(kl, depth, sentiment) {
 
   // 11. ML logit (dilatih di browser, horizon aktif)
   let mlRes = null;
-  try { mlRes = trainLogit(kl, HORIZON_ACTIVE); } catch (e) { mlRes = null; }
-  if (!mlRes) {
+  if (opts.ml !== false) { try { mlRes = trainLogit(kl, HORIZON_ACTIVE); } catch (e) { mlRes = null; } }
+  if (opts.ml === false) {
+    add("ml", "NEUTRAL", "dimatikan (backtest)", 0, "opts.ml=false");
+  } else if (!mlRes) {
     add("ml", "NEUTRAL", "n/a · data kurang", 0, "logit in-browser");
   } else {
     const sc0 = clamp((mlRes.prob - 0.5) * 2.6, -1, 1);
@@ -404,10 +416,10 @@ export function buildSignals(kl, depth, sentiment) {
 
 /* ---------------- state ---------------- */
 let HORIZON_ACTIVE = 60;
-export function buildState({ symbol, label, kl, depth, sentiment, horizon = 60 }) {
+export function buildState({ symbol, label, kl, depth, sentiment, horizon = 60, ml = true }) {
   HORIZON_ACTIVE = horizon;
   if (!kl || kl.length < 120) return null;
-  const { sig, price, pdec, a14, mlRes } = buildSignals(kl, depth, sentiment);
+  const { sig, price, pdec, a14, mlRes } = buildSignals(kl, depth, sentiment, { ml });
   const c = kl.map((k) => k.c), h = kl.map((k) => k.h), l = kl.map((k) => k.l);
   const ic = IC_TABLE[horizon] || IC_TABLE[60];
 
@@ -475,7 +487,7 @@ export function buildState({ symbol, label, kl, depth, sentiment, horizon = 60 }
   const bear = sig.filter((s) => s.status === "BEAR").length;
 
   return {
-    symbol, label, price: +price.toFixed(pdec), price_raw: price,
+    symbol, label, price: +price.toFixed(pdec), price_raw: price, a14: +a14.toFixed(8),
     signals: sig,
     summary: {
       bull, bear, neutral: sig.length - bull - bear,

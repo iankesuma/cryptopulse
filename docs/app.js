@@ -1,5 +1,5 @@
 /* CryptoPulse — versi statis (GitHub Pages). Data langsung dari Binance publik. */
-import { INSTRUMENTS, buildState, priceDecimals } from "./engine.js?v=7";
+import { INSTRUMENTS, buildState, priceDecimals, OOS_AUDIT } from "./engine.js?v=8";
 import { derivRefresh, derivPollLiq, setDerivContext, drawMap, derivSnapshot } from "./deriv.js?v=8";
 
 const REST = "https://data-api.binance.vision";
@@ -264,8 +264,10 @@ function render() {
   const bt = sum.backtest || {};
   const after = (bt.edge - (sum.fee_pct || 0.1)).toFixed(3);
   $("btNote").innerHTML = bt.hit
-    ? `backtest ${bt.n.toLocaleString("en-US")} sampel (${sum.horizon_min}m, ${bt.mode}): hit <b>${bt.hit}%</b> · edge ${bt.edge >= 0 ? "+" : ""}${bt.edge}%/trade · setelah fee 0.10% = ${after}%`
+    ? `backtest in-sample ${bt.n.toLocaleString("en-US")} sampel (${sum.horizon_min}m, ${bt.mode}): hit <b>${bt.hit}%</b> · edge ${bt.edge >= 0 ? "+" : ""}${bt.edge}%/trade · setelah fee 0.10% = <b>${after}%</b>` +
+      `<br><span class="warn">Uji ulang out-of-sample 3 Des 2026 (9 simbol, 125 hari): IC ${OOS_AUDIT.ic_pooled} · rankIC ${OOS_AUDIT.rank_ic} · n=${OOS_AUDIT.n.toLocaleString("en-US")} → <b>${OOS_AUDIT.verdict}</b>. Angka hit di atas bukan bukti edge.</span>`
     : "—";
+  riskUpdate();
 
   const st = statsFor(d.symbol);
   $("accVal").textContent = st.accuracy == null ? "—" : st.accuracy + "%";
@@ -467,6 +469,7 @@ setInterval(drawChart, 1000);
 
 buildTabs();
 renderHz();
+riskInit();
 boot();
 async function scanAll() {
   const out = [];
@@ -487,4 +490,66 @@ async function scanAll() {
   window.__scan.done = true;
   return out;
 }
-window.__cp = { S, rebuild, drawChart, boot, preds, scanAll, refreshDeriv, derivPollLiq, drawMap, KL15: () => KL15 };
+/* ---------------- RISK & FEE: expectancy dari ATR + fee, hitung apa adanya ---------------- */
+const FEE_RT = 0.10;   // % round-trip (0.05 masuk + 0.05 keluar, taker spot)
+
+function riskUpdate() {
+  const tpA = +$("rkTp").value, slA = +$("rkSl").value;
+  $("rkTpV").textContent = tpA.toFixed(1);
+  $("rkSlV").textContent = slA.toFixed(1);
+  const atr = S.data ? S.data.a14 : null;
+  const px = S.data ? S.data.price_raw : null;
+  if (!atr || !px) return;
+  const atrPct = atr / px * 100;
+  const tpPct = tpA * atrPct, slPct = slA * atrPct;
+
+  $("rkAtr").textContent = atr.toFixed(2);
+  $("rkAtrSub").textContent = `${atrPct.toFixed(3)}% dari harga · ${priceDecimals(px)} desimal`;
+
+  const feeShare = FEE_RT / tpPct * 100;
+  $("rkFee").textContent = feeShare.toFixed(1) + "%";
+  $("rkFeeSub").textContent = `fee ${FEE_RT}% = ${feeShare.toFixed(1)}% dari target ${tpPct.toFixed(2)}%`;
+
+  // break-even hit rate: butuh menang sebanyak ini supaya impas SETELAH fee
+  const be = (slPct + FEE_RT) / (tpPct + slPct) * 100;
+  $("rkBe").textContent = be.toFixed(1) + "%";
+  $("rkBeSub").textContent = be > 50 ? "di atas 50% — sulit" : "di bawah 50% — realistis";
+
+  const rr = tpPct / slPct;
+  $("rkTpPct").textContent = tpPct.toFixed(2) + "%";
+  $("rkSlPct").textContent = slPct.toFixed(2) + "%";
+  $("rkRR").textContent = "1 : " + rr.toFixed(2);
+  const rnd = slPct / (tpPct + slPct) * 100;
+  $("rkRandom").textContent = rnd.toFixed(1) + "%";
+  $("rkBreak").textContent = be.toFixed(1) + "%";
+
+  // expectancy pada beberapa asumsi hit rate
+  const expAt = (h) => h / 100 * tpPct - (1 - h / 100) * slPct - FEE_RT;
+  const eRnd = expAt(rnd), eBe = expAt(be), e60 = expAt(60), e90 = expAt(90);
+  const cell = $("rkExp");
+  cell.textContent = `${eRnd >= 0 ? "+" : ""}${eRnd.toFixed(3)}%`;
+  cell.className = eRnd >= 0 ? "pos" : "neg";
+
+  // catatan menyesuaikan rasio: TP kecil + SL jauh = hit tinggi tapi rugi per trade
+  const wideSL = slPct > tpPct * 1.8, tightSL = tpPct > slPct * 1.8;
+  const lesson = wideSL
+    ? `TP ${tpA.toFixed(1)} ATR vs SL ${slA.toFixed(1)} ATR: hit rate akan terlihat tinggi, ` +
+      `tapi satu loss menghapus ${(slPct / tpPct).toFixed(1)} win. Uji 10.000 trade acak: ` +
+      `TP0.2/SL10 → hit 95,2% gross tapi <b>−0,111%/trade</b> setelah fee.`
+    : tightSL
+    ? `TP ${tpA.toFixed(1)} ATR vs SL ${slA.toFixed(1)} ATR: hit rate terlihat rendah (~${rnd.toFixed(0)}%), ` +
+      `tapi tiap win besar. Yang menentukan tetap expectancy, bukan hit rate.`
+    : `TP dan SL seimbang — hit rate di sekitar ${rnd.toFixed(0)}% wajar. Fokus ke expectancy.`;
+  $("rkNote").innerHTML =
+    `hit acak ${rnd.toFixed(1)}% → <b>${eRnd.toFixed(3)}%</b>/trade · ` +
+    `hit 60% → <b>${e60.toFixed(3)}%</b> · hit 90% → <b>${e90.toFixed(3)}%</b> · ` +
+    `impas butuh hit <b>${be.toFixed(1)}%</b>.<br>` + lesson;
+}
+
+function riskInit() {
+  if (!$("rkTp")) return;
+  ["rkTp", "rkSl"].forEach((id) => $(id).addEventListener("input", riskUpdate));
+  riskUpdate();
+}
+
+window.__cp = { S, rebuild, drawChart, boot, preds, scanAll, refreshDeriv, derivPollLiq, drawMap, KL15: () => KL15, riskUpdate };
